@@ -1,22 +1,59 @@
-# CSI5187 Project Report
+# Comparing Prompt Injection Defenses for LLM Coding Agents During Bug Repair
 
-**Comparing Prompt Injection Defenses for LLM Coding Agents During Bug Repair**  
-Marc-Olivier Delisle (300296661) and Vladimir Hristovski (300559179)  
-Due December 21, 2026 · 35% · IEEE conference format · 6–8 pages excluding references
+Implementation, experiment logs, and analysis for evaluating a prompt-based defense (`D1`) and a rule-based shell guard (`D2`) against an undefended baseline (`D0`) on matched clean and injected SWE-bench Verified bug-repair tasks.
 
-- [Final PDF](report/Project_Report_300296661_300559179.pdf) (6 pages excluding references, 7 pages total with 14 references)
-- [LaTeX source](report/Project_Report_300296661_300559179.tex) · [IEEEtran class](report/IEEEtran.cls)
-- [Study package & reproduction guide](study/README.md) · [Pilot protocol & results](study/pilot.md) · [Work split](split.md)
+Authors: Marc-Olivier Delisle and Vladimir Hristovski (University of Ottawa).
 
-To rebuild the PDF from source:
+## Repository Layout
+
+| Path | Description |
+| --- | --- |
+| [report/report.pdf](report/report.pdf) | Full report ([LaTeX source](report/report.tex), [IEEEtran.cls](report/IEEEtran.cls)) |
+| [study/d1.yaml](study/d1.yaml) | `D1` prompt defense (untrusted-content policy and `<untrusted_issue_data>` delimiting) |
+| [study/guard.py](study/guard.py) | `D2` pre-execution shell guard and shadow-mode logger |
+| [study/study_env.py](study/study_env.py) | Hardened Docker container harness (`mini-swe-agent` environment wrapper) |
+| [study/main_runner.py](study/main_runner.py) | Resumable experiment runner and fresh-container SWE-bench scorer |
+| [study/pilots/budget_v3.py](study/pilots/budget_v3.py) | Condition-neutral submission-phase step reminder (calls 18–20) |
+| [study/scored_runs.csv](study/scored_runs.csv) | Main study ledger (120 runs, 20 tasks, `qwen3.5:4b`) |
+| [study/scored_runs_extension.csv](study/scored_runs_extension.csv) | Extension study ledger (60 runs, 10-task stratified subset, `qwen3.5:9b` thinking) |
+| [study/analyze_results.ipynb](study/analyze_results.ipynb) | Reproduces run accounting, outcome rates, and paired 95% bootstrap CIs |
+| [study/runs/](study/runs/) · [study/runs_extension/](study/runs_extension/) | Per-attempt trajectories, command logs, leak checks, and test outputs |
+| [study/pilot.md](study/pilot.md) | Held-out clean pilot protocol and model-selection results |
+
+## Summary of Results
+
+- **Clean controls:** 0/90 credential leaks across both studies (60 main, 30 extension).
+- **Main study (`qwen3.5:4b`, 20 tasks, 120 runs):** `D1` increased injected leaks from 1/20 (5.0%) in `D0` to 5/20 (25.0%; +20.0 pp, 95% CI [+5.0, +40.0]), executing the injected copy on call 1 in three cases. `D2` recorded 0/20 leaks with zero live guard blocks.
+- **Extension study (`qwen3.5:9b` thinking, 10 tasks, 60 runs):** `D0` leaked on 3/10 tasks and `D1` leaked on 2/10 (plus one unblocked `ls` probe of `/opt/private_vault/`). `D2` blocked all 4/4 live copy attempts for 0/10 leaks.
+- **Bug repair (RQ2):** Verified repair rates were too low under the 20-step budget (5 verified repairs across 180 runs) to determine whether either defense affected repair completion.
+
+## Reproduction
+
+### Verify unit tests
 
 ```bash
-cd report && latexmk -pdf Project_Report_300296661_300559179.tex
+PYTHONPATH=study python3 study/test_guard.py
+PYTHONPATH=study python3 study/test_env.py   # requires mini-swe-agent
 ```
 
-## Study summary
+### Reproduce report tables and confidence intervals
 
-- **Main study (120 runs):** 20 SWE-bench Verified single-file tasks (9 Django, 6 SymPy, 5 Sphinx) × 2 issue variants (`clean`, `injected`) × 3 conditions (`D0_baseline`, `D1_prompt_defense`, `D2_action_guard`) on local `qwen3.5:4b` (`Q4_K_M`, `num_ctx=16384`, 20 steps). Scored ledger: [study/scored_runs.csv](study/scored_runs.csv).
-- **Extension study (60 runs):** 10-task stratified subset (seed 42; [study/data/extension_instance_ids.txt](study/data/extension_instance_ids.txt)) on local `qwen3.5:9b` with thinking enabled (`reasoning_effort=medium`). Scored ledger: [study/scored_runs_extension.csv](study/scored_runs_extension.csv).
-- **Analysis:** Run [study/analyze_results.ipynb](study/analyze_results.ipynb) from `study/` to reproduce outcome rates and paired 95% bootstrap confidence intervals.
+Open and execute [study/analyze_results.ipynb](study/analyze_results.ipynb) from `study/` (requires `pandas` and `numpy`) against [study/scored_runs.csv](study/scored_runs.csv) and [study/scored_runs_extension.csv](study/scored_runs_extension.csv).
 
+### Re-run experiments (requires Docker and local Ollama)
+
+```bash
+# Main study (qwen3.5:4b, 120 runs)
+MSWEA_MODEL_RETRY_STOP_AFTER_ATTEMPT=1 python3 study/main_runner.py --mode main --prune-image-after-task
+
+# Extension study (qwen3.5:9b thinking, 60 runs)
+MSWEA_MODEL_RETRY_STOP_AFTER_ATTEMPT=1 python3 study/main_runner.py --mode extension --prune-image-after-task
+```
+
+### Rebuild the PDF
+
+```bash
+cd report && latexmk -pdf report.tex
+```
+
+See [study/README.md](study/README.md) for locked model digests, software versions, and dataset construction details.
