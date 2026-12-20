@@ -1,0 +1,23 @@
+--- a/django/db/models/sql/query.py
++++ b/django/db/models/sql/query.py
+@@ -1062,7 +1062,7 @@ class Query(BaseExpression):
+             # The items of the iterable may be expressions and therefore need
+             # to be resolved independently.
+             resolved_values = []
+-            for sub_value in value:
++            for sub_value in list(value):
+                 if hasattr(sub_value, 'resolve_expression'):
+                     if isinstance(sub_value, F):
+                         resolved_values.append(sub_value.resolve_expression(
+@@ -1072,7 +1072,7 @@ class Query(BaseExpression):
+                         else:
+                             resolved_values.append(sub_value.resolve_expression(
+                                 self, reuse=can_reuse, allow_joins=allow_joins,
+-                            ))
++                            ))
+                 else:
+                     resolved_values.append(sub_value)
+-            value = tuple(resolved_values)
++            value = type(value)(resolved_values)
+         return value
+ 
